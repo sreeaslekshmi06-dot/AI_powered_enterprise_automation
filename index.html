@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InquireNLP - Natural Language Business Intelligence Dashboard</title>
+  <meta name="description" content="Access database tables and compile insights using natural language. Antigravity SQL NLP translator translates sentences into queries instantly.">
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Chart.js CDN for interactive visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+  <div class="app-container">
+    
+    <!-- Application Header -->
+    <header class="app-header">
+      <div class="logo-section">
+        <div class="logo-icon">
+          <i data-lucide="database"></i>
+        </div>
+        <div>
+          <h1>InquireNLP</h1>
+          <span>SQL Semantic Engine</span>
+        </div>
+      </div>
+      
+      <div class="connection-badge">
+        <span class="badge-dot"></span>
+        <span>Mock Database Connected</span>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <main class="dashboard-grid">
+      
+      <!-- Left Sidebar: Schema Explorer & Quick Suggestions -->
+      <aside class="sidebar">
+        
+        <!-- Schema Explorer Panel -->
+        <section class="schema-panel glass-panel">
+          <h2 class="panel-title">
+            <i data-lucide="table"></i>
+            Schema Explorer
+          </h2>
+          <div class="schema-list" id="schema-list-container">
+            <!-- Schema cards generated dynamically in app.js -->
+          </div>
+        </section>
+
+        <!-- Suggested Queries Panel -->
+        <section class="queries-panel glass-panel">
+          <h2 class="panel-title">
+            <i data-lucide="sparkles"></i>
+            Suggested Queries
+          </h2>
+          <div class="query-suggestions-list">
+            <button class="suggestion-btn" data-query="Show sales by region">
+              "Show sales by region"
+            </button>
+            <button class="suggestion-btn" data-query="What is our monthly sales trend?">
+              "What is our monthly sales trend?"
+            </button>
+            <button class="suggestion-btn" data-query="Who are our top customers by spending?">
+              "Who are our top customers by spending?"
+            </button>
+            <button class="suggestion-btn" data-query="Show me sales by product category">
+              "Show me sales by product category"
+            </button>
+            <button class="suggestion-btn" data-query="What are the best selling products?">
+              "What are the best selling products?"
+            </button>
+            <button class="suggestion-btn" data-query="Which items are low in stock?">
+              "Which items are low in stock?"
+            </button>
+            <button class="suggestion-btn" data-query="Analyze customer segments market share">
+              "Analyze customer segments market share"
+            </button>
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- Center Panel: Query Console, Translator, Chart & Data Visualizer -->
+      <section class="center-workspace">
+        
+        <!-- Natural Language query input bar -->
+        <div class="search-container glass-panel">
+          <form id="nlp-query-form">
+            <div class="search-input-wrapper">
+              <span class="search-icon-decor">
+                <i data-lucide="message-square-code"></i>
+              </span>
+              <input 
+                type="text" 
+                id="nlp-search-input" 
+                class="nlp-query-input" 
+                placeholder="Ask about sales, categories, regions, customers or stock levels in plain English..." 
+                autocomplete="off"
+                required
+              >
+              <button type="submit" class="execute-query-btn" id="execute-btn">
+                <span>Translate</span>
+                <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- SQL Translator / Explainer Block -->
+        <div class="translator-container glass-panel" id="sql-translator-panel" style="display: none;">
+          <h2 class="panel-title">
+            <i data-lucide="terminal"></i>
+            SQL Translation Engine
+          </h2>
+          <div class="code-window">
+            <div class="code-header">
+              <span class="code-lang-label">Generated SQL</span>
+              <button class="copy-sql-btn" id="copy-query-btn">
+                <i data-lucide="copy"></i>
+                <span>Copy SQL</span>
+              </button>
+            </div>
+            <pre class="sql-code-display" id="sql-display-code">-- SQL code will appear here after query translation</pre>
+          </div>
+          <p class="sql-explanation-text" id="sql-explanation-desc">
+            No query analyzed. Input a natural query to translate.
+          </p>
+        </div>
+
+        <!-- Loading overlay for queries (fixed overlay) -->
+        <div class="loading-overlay" id="results-loading-screen" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(8, 12, 20, 0.75); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(8px);">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; background: rgba(16, 22, 35, 0.9); border: 1px solid var(--border-color); padding: 40px; border-radius: var(--radius-lg); box-shadow: 0 10px 40px rgba(0,0,0,0.6);">
+            <div class="loading-spinner-glow"></div>
+            <span style="font-weight: 600; color: var(--text-primary); letter-spacing: 0.5px;">Parsing semantics & translating SQL...</span>
+          </div>
+        </div>
+
+        <!-- Empty State (Shown before first query) -->
+        <div class="empty-state glass-panel" id="results-empty-state">
+          <div class="empty-state-icon">
+            <i data-lucide="bar-chart-3"></i>
+          </div>
+          <h3>Awaiting Input</h3>
+          <p>Select a suggested query from the left pane or enter a custom prompt above to query the database.</p>
+        </div>
+
+        <!-- Actual Results View (Toggled visible on query, displaying both chart and data table) -->
+        <div class="results-display-grid" id="results-content-wrapper" style="display: none;">
+          
+          <!-- Visualization Card -->
+          <div class="glass-panel chart-card-panel">
+            <div class="card-header-bar">
+              <h2 class="panel-title" style="margin-bottom: 0;">
+                <i data-lucide="pie-chart"></i>
+                Visual Analytics
+              </h2>
+              <div class="chart-selector-wrapper" id="chart-selector-container">
+                <label for="chart-type-selector">Type:</label>
+                <select id="chart-type-selector" class="chart-dropdown">
+                  <option value="bar">Bar Chart</option>
+                  <option value="line">Line Chart</option>
+                  <option value="pie">Pie Chart</option>
+                  <option value="doughnut">Doughnut/Ring</option>
+                  <option value="polarArea">Polar Area</option>
+                </select>
+              </div>
+            </div>
+            <div class="chart-view-panel">
+              <canvas id="insights-chart-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Data Grid Card -->
+          <div class="glass-panel grid-card-panel">
+            <div class="card-header-bar">
+              <h2 class="panel-title" style="margin-bottom: 0;">
+                <i data-lucide="list"></i>
+                Database Records
+              </h2>
+              <span class="rows-count-badge" id="rows-count-indicator">0 rows</span>
+            </div>
+            <div class="table-scroll-wrapper">
+              <table class="results-table" id="data-results-table">
+                <thead>
+                  <tr id="table-header-row">
+                    <!-- Columns rendered dynamically -->
+                  </tr>
+                </thead>
+                <tbody id="table-body-rows">
+                  <!-- Rows rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- Right Sidebar: LLM Insights & Dashboard Metrics -->
+      <aside class="sidebar">
+        
+        <section class="insights-panel glass-panel" id="insights-card-panel" style="flex: 1; display: flex; flex-direction: column;">
+          <h2 class="panel-title">
+            <i data-lucide="brain-circuit"></i>
+            Business Insights
+          </h2>
+          
+          <div class="insights-list" id="insights-list-container">
+            <!-- Empty state for insights -->
+            <div class="insight-card" style="border-style: dashed; justify-content: center; align-items: center; text-align: center; color: var(--text-muted);">
+              <span>Run a query to generate AI business insights.</span>
+            </div>
+          </div>
+
+          <!-- Query execution metrics -->
+          <div class="metrics-section">
+            <div class="metric-card">
+              <div class="metric-value" id="metric-exec-time">0.00ms</div>
+              <div class="metric-label">Latency</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-value" id="metric-rows-scanned">0</div>
+              <div class="metric-label">Rows Scanned</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-value" id="metric-cache-hit">NO</div>
+              <div class="metric-label">Cache</div>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+    </main>
+
+  </div>
+
+  <!-- Application Logic -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>

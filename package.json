@@ -1,0 +1,19 @@
+{
+  "name": "inquire-nlp-dashboard",
+  "version": "1.0.0",
+  "description": "Natural Language to SQL translator with role-based access control and analytics.",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node init-db.js"
+  },
+  "dependencies": {
+    "@google/genai": "^0.1.1",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "sqlite3": "^5.1.7"
+  }
+}
