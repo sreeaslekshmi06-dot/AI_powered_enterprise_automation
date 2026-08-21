@@ -10,3 +10,5 @@ sqlglot
 pytest
 python-dotenv
 firebase-admin
+gunicorn
+

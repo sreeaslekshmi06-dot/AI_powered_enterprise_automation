@@ -57,93 +57,100 @@ def create_app(config_class=Config):
         app.logger.error(f"Unhandled exception: {e}", exc_info=True)
         return jsonify({"success": False, "error": "An internal server error occurred."}), 500
 
+    with app.app_context():
+        try:
+            db.create_all()
+            _seed_defaults()
+        except Exception as e:
+            app.logger.warning(f"Database init warning: {e}")
+
     return app
 
 
-if __name__ == '__main__':
-    app = create_app()
-    with app.app_context():
-        db.create_all()
+def _seed_defaults():
+    from models import User, Company, UserPermission
+    import bcrypt
 
-        from models import User, Company, UserPermission
-        import bcrypt
+    # Seed a default company
+    company = Company.query.filter_by(name="InquireAI Demo").first()
+    if not company:
+        company = Company(name="InquireAI Demo", domain="inquireai.com")
+        db.session.add(company)
+        db.session.flush()
+        print("Default company created: InquireAI Demo")
 
-        # Seed a default company
-        company = Company.query.filter_by(name="InquireAI Demo").first()
-        if not company:
-            company = Company(name="InquireAI Demo", domain="inquireai.com")
-            db.session.add(company)
+    # Seed default accounts if missing
+    if not User.query.filter_by(email="admin@inquireai.com").first():
+        print("Seeding default accounts...")
+        defaults = [
+            ("Admin",   "User",   "admin@inquireai.com",    "admin123",    "admin"),
+            ("",        "",       "manager@inquireai.com",  "manager123",  "manager"),
+            ("",        "",       "employee@inquireai.com", "employee123", "employee"),
+        ]
+        for fn, ln, email, pwd, role in defaults:
+            username = email.split('@')[0]
+            h = bcrypt.hashpw(pwd.encode('utf-8'), bcrypt.gensalt(10)).decode('utf-8')
+            u = User(
+                first_name=fn, last_name=ln, email=email,
+                username=username, password_hash=h,
+                role=role, company_id=company.id,
+                is_active=True, auth_provider='local'
+            )
+            db.session.add(u)
             db.session.flush()
-            print("Default company created: InquireAI Demo")
 
-        # Seed default accounts if missing
-        if not User.query.filter_by(email="admin@inquireai.com").first():
-            print("Seeding default accounts...")
-            defaults = [
-                ("Admin",   "User",   "admin@inquireai.com",    "admin123",    "admin"),
-                ("",        "",       "manager@inquireai.com",  "manager123",  "manager"),
-                ("",        "",       "employee@inquireai.com", "employee123", "employee"),
-            ]
-            for fn, ln, email, pwd, role in defaults:
-                # Legacy username support
-                username = email.split('@')[0]
-                h = bcrypt.hashpw(pwd.encode('utf-8'), bcrypt.gensalt(10)).decode('utf-8')
-                u = User(
-                    first_name=fn, last_name=ln, email=email,
-                    username=username, password_hash=h,
-                    role=role, company_id=company.id,
-                    is_active=True, auth_provider='local'
-                )
-                db.session.add(u)
-                db.session.flush()
+            is_privileged = role in ('admin', 'manager')
+            perm = UserPermission(
+                user_id=u.id,
+                can_access_products=True,
+                can_access_sales=is_privileged,
+                can_access_customers=is_privileged,
+                can_access_revenue=is_privileged,
+                can_access_stock=True,
+                can_access_regions=is_privileged,
+                can_access_reports=is_privileged,
+                can_access_analytics=is_privileged,
+                can_export_data=is_privileged,
+            )
+            db.session.add(perm)
+            print(f"  Created: {email} / {pwd} (role: {role})")
 
-                # Seed permissions
-                is_privileged = role in ('admin', 'manager')
-                perm = UserPermission(
-                    user_id=u.id,
-                    can_access_products=True,
-                    can_access_sales=is_privileged,
-                    can_access_customers=is_privileged,
-                    can_access_revenue=is_privileged,
-                    can_access_stock=True,
-                    can_access_regions=is_privileged,
-                    can_access_reports=is_privileged,
-                    can_access_analytics=is_privileged,
-                    can_export_data=is_privileged,
-                )
-                db.session.add(perm)
-                print(f"  Created: {email} / {pwd} (role: {role})")
+    # Also keep legacy 'manager' / 'employee' usernames working
+    for legacy_username, legacy_email, legacy_pwd, role in [
+        ("manager",  "manager@local",  "manager123",  "manager"),
+        ("employee", "employee@local", "employee123", "employee"),
+    ]:
+        if not User.query.filter_by(username=legacy_username).first():
+            h = bcrypt.hashpw(legacy_pwd.encode('utf-8'), bcrypt.gensalt(10)).decode('utf-8')
+            u = User(
+                email=legacy_email, username=legacy_username,
+                password_hash=h, role=role,
+                company_id=company.id, is_active=True, auth_provider='local'
+            )
+            db.session.add(u)
+            db.session.flush()
+            is_privileged = role in ('admin', 'manager')
+            perm = UserPermission(
+                user_id=u.id,
+                can_access_products=True,
+                can_access_sales=is_privileged,
+                can_access_customers=is_privileged,
+                can_access_revenue=is_privileged,
+                can_access_stock=True,
+                can_access_regions=is_privileged,
+                can_access_reports=is_privileged,
+                can_access_analytics=is_privileged,
+                can_export_data=is_privileged,
+            )
+            db.session.add(perm)
 
-        # Also keep legacy 'manager' / 'employee' usernames working
-        for legacy_username, legacy_email, legacy_pwd, role in [
-            ("manager",  "manager@local",  "manager123",  "manager"),
-            ("employee", "employee@local", "employee123", "employee"),
-        ]:
-            if not User.query.filter_by(username=legacy_username).first():
-                h = bcrypt.hashpw(legacy_pwd.encode('utf-8'), bcrypt.gensalt(10)).decode('utf-8')
-                u = User(
-                    email=legacy_email, username=legacy_username,
-                    password_hash=h, role=role,
-                    company_id=company.id, is_active=True, auth_provider='local'
-                )
-                db.session.add(u)
-                db.session.flush()
-                is_privileged = role in ('admin', 'manager')
-                perm = UserPermission(
-                    user_id=u.id,
-                    can_access_products=True,
-                    can_access_sales=is_privileged,
-                    can_access_customers=is_privileged,
-                    can_access_revenue=is_privileged,
-                    can_access_stock=True,
-                    can_access_regions=is_privileged,
-                    can_access_reports=is_privileged,
-                    can_access_analytics=is_privileged,
-                    can_export_data=is_privileged,
-                )
-                db.session.add(perm)
+    db.session.commit()
+    print("Database ready.")
 
-        db.session.commit()
-        print("Database ready.")
 
-    app.run(host='0.0.0.0', port=5000, debug=True)
+app = create_app()
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=True)
+
