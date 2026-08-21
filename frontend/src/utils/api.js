@@ -1,4 +1,4 @@
-const API_BASE = "";
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export async function apiRequest(endpoint, method = "GET", body = null) {
   const token = localStorage.getItem("token");
