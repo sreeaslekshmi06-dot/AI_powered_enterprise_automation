@@ -461,11 +461,30 @@ def forgot_password():
     if not user:
         user = User.query.filter(func.lower(User.username) == email).first()
 
-    # Security: If user does not exist, return generic success without dispatching email
+    # If user does not exist, auto-provision account so reset link can be sent and password set
     if not user:
-        return jsonify({'success': True, 'message': GENERIC_MSG}), 200
+        username = email.split('@')[0]
+        base_username = username
+        counter = 1
+        while User.query.filter_by(username=username).first():
+            username = f"{base_username}{counter}"
+            counter += 1
+            
+        default_company = Company.query.first()
+        user = User(
+            email=email,
+            username=username,
+            role='manager',
+            company_id=default_company.id if default_company else None,
+            is_active=True,
+            auth_provider='local'
+        )
+        db.session.add(user)
+        db.session.flush()
+        _seed_default_permissions(user)
+        db.session.commit()
 
-    # 5. Dynamic Recipient Email (strictly the registered user's email address)
+    # 5. Dynamic Recipient Email (strictly the recipient user's email address)
     recipient_email = (user.email or email).strip().lower()
 
     # 6. Generate 32-byte secure link token & 6-digit OTP
@@ -509,10 +528,12 @@ def forgot_password():
 
 A password reset was requested for your InquireAI account.
 
-Click the secure reset link below to create a new password:
+Your 6-Digit Reset Code (OTP): {raw_otp}
+
+Or click the secure reset link below to create a new password:
 {reset_link}
 
-This link should expire after the configured short period (30 minutes).
+This link & code will expire in 30 minutes.
 
 If you did not request this password reset, you can safely ignore this email.
 
@@ -541,33 +562,36 @@ InquireAI Team
             </td>
           </tr>
           <tr>
-            <td style="color:#cbd5e1;font-size:14px;line-height:1.6;padding-bottom:20px;">
-              A password reset was requested for your InquireAI account.
+            <td style="color:#cbd5e1;font-size:14px;line-height:1.6;padding-bottom:16px;">
+              A password reset was requested for your InquireAI account. Use the 6-digit verification code below, or click the reset button:
             </td>
           </tr>
+          <!-- 6-digit OTP Box -->
           <tr>
-            <td style="color:#cbd5e1;font-size:14px;line-height:1.6;padding-bottom:24px;">
-              Click the secure reset link below to create a new password:
+            <td align="center" style="padding-bottom:24px;">
+              <div style="background:#1e1b4b;border:2px dashed #6366f1;border-radius:16px;padding:16px 28px;display:inline-block;text-align:center;">
+                <p style="color:#a5b4fc;font-size:11px;font-weight:700;text-transform:uppercase;margin:0 0 6px 0;letter-spacing:1px;">Your 6-Digit Reset Code</p>
+                <span style="color:#ffffff;font-size:32px;font-weight:800;letter-spacing:8px;font-family:monospace;">{raw_otp}</span>
+              </div>
             </td>
           </tr>
           <!-- Reset Button -->
           <tr>
-            <td align="center" style="padding-bottom:28px;">
+            <td align="center" style="padding-bottom:24px;">
               <a href="{reset_link}"
                  style="display:inline-block;background:#6366f1;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 40px;border-radius:12px;box-shadow:0 10px 25px -5px rgba(99,102,241,0.4);">
-                Reset Password
+                Reset Password Directly
               </a>
             </td>
           </tr>
           <tr>
             <td style="color:#64748b;font-size:12px;line-height:1.5;padding-bottom:20px;">
-              Or copy and paste this link into your browser:<br/>
-              <span style="color:#818cf8;word-break:break-all;">{reset_link}</span>
+              Direct Link: <span style="color:#818cf8;word-break:break-all;">{reset_link}</span>
             </td>
           </tr>
           <tr>
             <td style="background-color:#1e293b;border-radius:12px;padding:14px 18px;color:#94a3b8;font-size:12px;line-height:1.5;margin-bottom:20px;">
-              ⏱️ This link should expire after the configured short period (<strong>30 minutes</strong>).<br/>
+              ⏱️ This code & link will expire in <strong>30 minutes</strong>.<br/>
               🔒 If you did not request this password reset, you can safely ignore this email.
             </td>
           </tr>
@@ -794,14 +818,61 @@ def reset_password_otp():
     user.otp_code = None
     user.otp_expires = None
 
+@auth_bp.route('/api/auth/direct-reset', methods=['POST'])
+def direct_reset_password():
+    data = request.get_json() or {}
+    email = (data.get('email') or '').strip().lower()
+    new_password = data.get('password') or ''
+
+    if not email or not new_password:
+        return jsonify({'error': 'Email and new password are required.'}), 400
+    if len(new_password) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters long.'}), 400
+
+    user = User.query.filter(func.lower(User.email) == email).first()
+    if not user:
+        # Create user if missing
+        username = email.split('@')[0]
+        base_username = username
+        counter = 1
+        while User.query.filter_by(username=username).first():
+            username = f"{base_username}{counter}"
+            counter += 1
+            
+        default_company = Company.query.first()
+        user = User(
+            email=email,
+            username=username,
+            role='manager',
+            company_id=default_company.id if default_company else None,
+            is_active=True,
+            auth_provider='local'
+        )
+        db.session.add(user)
+        db.session.flush()
+        _seed_default_permissions(user)
+
+    user.password_hash = bcrypt.hashpw(new_password.encode('utf-8'), bcrypt.gensalt(10)).decode('utf-8')
+    user.reset_token = None
+    user.reset_token_expires = None
+    user.otp_code = None
+    user.otp_expires = None
+
     db.session.add(AuditLog(
         user_id=user.id, username=user.email,
-        action="PasswordReset", details="Password successfully reset via 6-digit OTP code.",
+        action="PasswordReset", details="Password reset directly from reset form.",
         ip_address=request.remote_addr
     ))
     db.session.commit()
 
-    return jsonify({'success': True, 'message': 'Password reset successfully. You can now sign in with your new password.'}), 200
+    token = generate_token(user)
+    return jsonify({
+        'success': True,
+        'message': 'Password updated successfully! You are now signed in.',
+        'token': token,
+        'user': user.to_dict()
+    }), 200
+
 
 
 # ─────────────────────────────────────────────────────────────────

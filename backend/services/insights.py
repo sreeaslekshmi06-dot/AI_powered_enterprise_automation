@@ -20,7 +20,8 @@ class BusinessInsightsGenerator:
         # Use first 15 rows for context size safety
         truncated_rows = data_rows[:15]
         
-        if api_key:
+        is_valid_gemini_key = bool(api_key and api_key.startswith("AIzaSy") and len(api_key) > 20)
+        if is_valid_gemini_key:
             try:
                 from google import genai
                 from google.genai import types

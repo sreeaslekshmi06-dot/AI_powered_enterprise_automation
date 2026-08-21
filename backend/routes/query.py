@@ -353,6 +353,7 @@ def get_date_group(dt):
         return "Older"
 
 @query_bp.route('/api/conversations', methods=['GET'])
+@query_bp.route('/api/chat/conversations', methods=['GET'])
 @token_required
 def get_conversations(current_user):
     search_q = request.args.get('search', '').strip().lower()
@@ -374,9 +375,12 @@ def get_conversations(current_user):
                 
         result_list.append(c_dict)
         
+    if request.path.startswith('/api/chat/'):
+        return jsonify({'conversations': result_list, 'data': result_list}), 200
     return jsonify(result_list), 200
 
 @query_bp.route('/api/conversations', methods=['POST'])
+@query_bp.route('/api/chat/conversations', methods=['POST'])
 @token_required
 def create_conversation(current_user):
     data = request.get_json() or {}

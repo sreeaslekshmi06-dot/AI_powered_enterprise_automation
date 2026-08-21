@@ -126,7 +126,28 @@ export default function Login({ onLoginSuccess }) {
 
   const clearMessages = () => { setError(''); setSuccess(''); };
 
-  // ─── Login submit (Firebase Email/Password Authentication) ────
+  // ─── Send Email Reset Link Submit ────────────────────────────
+  const handleForgot = async (e) => {
+    e.preventDefault();
+    clearMessages();
+    if (!forgotEmail) { setError('Please enter your registered email address.'); return; }
+    setLoading(true);
+
+    try {
+      const res = await apiRequest('/api/auth/forgot-password', 'POST', { email: forgotEmail.trim() });
+      if (res.success) {
+        setSuccess('A secure password reset link has been sent to your email inbox. Please check your email to create a new password.');
+      } else {
+        setError(res.error || 'Failed to dispatch email.');
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to send reset email.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ─── Login submit (Direct Enterprise Backend Authentication) ────
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!loginEmail || !loginPassword) { setError('Email and password are required.'); return; }
@@ -134,15 +155,9 @@ export default function Login({ onLoginSuccess }) {
     setLoading(true);
 
     try {
-      // 1. Authenticate with Firebase Email/Password
-      const userCredential = await signInWithEmailAndPassword(auth, loginEmail.trim(), loginPassword);
-      const idToken = await userCredential.user.getIdToken();
-
-      // 2. Synchronize session with InquireAI backend
-      const res = await apiRequest('/api/auth/firebase-login', 'POST', {
-        id_token: idToken,
-        uid: userCredential.user.uid,
-        email: loginEmail.trim()
+      const res = await apiRequest('/api/auth/login', 'POST', {
+        email: loginEmail.trim(),
+        password: loginPassword
       });
 
       if (res.success) {
@@ -153,27 +168,13 @@ export default function Login({ onLoginSuccess }) {
         setError(res.error || 'Incorrect email or password.');
       }
     } catch (err) {
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-        setError('Incorrect email or password.');
-      } else if (err.code === 'auth/too-many-requests') {
-        setError('Too many failed attempts. Please try again later or reset your password.');
-      } else {
-        // Fallback to direct backend login if Firebase client is in offline fallback mode
-        const fallbackRes = await apiRequest('/api/auth/login', 'POST', { email: loginEmail.trim(), password: loginPassword });
-        if (fallbackRes.success) {
-          localStorage.setItem('token', fallbackRes.token);
-          localStorage.setItem('user', JSON.stringify(fallbackRes.user));
-          onLoginSuccess(fallbackRes.user);
-        } else {
-          setError('Incorrect email or password.');
-        }
-      }
+      setError(err.message || 'Incorrect email or password.');
     } finally {
       setLoading(false);
     }
   };
 
-  // ─── Register submit (Firebase Email/Password Authentication) ─
+  // ─── Register submit (Direct Enterprise Backend Registration) ─
   const handleRegister = async (e) => {
     e.preventDefault();
     clearMessages();
@@ -183,74 +184,25 @@ export default function Login({ onLoginSuccess }) {
     setLoading(true);
 
     try {
-      // 1. Create user in Firebase Authentication
-      const userCredential = await createUserWithEmailAndPassword(auth, regEmail.trim(), regPassword);
-      const idToken = await userCredential.user.getIdToken();
-
-      // 2. Provision user record and role permissions in backend
-      const res = await apiRequest('/api/auth/firebase-login', 'POST', {
-        id_token: idToken,
-        uid: userCredential.user.uid,
-        email: regEmail.trim(),
+      const res = await apiRequest('/api/auth/register', 'POST', {
         first_name: regFirstName.trim(),
         last_name: regLastName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+        confirm_password: regConfirm,
         company: regCompany.trim(),
         role: regRole
       });
 
-      if (res.success) {
-        setSuccess('Account created successfully with Firebase! You can now sign in.');
+      if (res.success || res.message) {
+        setSuccess('Account created successfully! You can now sign in with your email and password.');
         setTab('login');
         setLoginEmail(regEmail.trim());
       } else {
         setError(res.error || 'Registration failed. Please try again.');
       }
     } catch (err) {
-      if (err.code === 'auth/email-already-in-use') {
-        setError('An account with this email address already exists.');
-      } else if (err.code === 'auth/weak-password') {
-        setError('Password should be at least 8 characters.');
-      } else if (err.code === 'auth/invalid-email') {
-        setError('Please enter a valid email address.');
-      } else {
-        // Fallback to backend registration if Firebase client offline
-        const fallbackRes = await apiRequest('/api/auth/register', 'POST', {
-          first_name: regFirstName.trim(),
-          last_name: regLastName.trim(),
-          email: regEmail.trim(),
-          password: regPassword,
-          confirm_password: regConfirm,
-          company: regCompany.trim(),
-          role: regRole
-        });
-        if (fallbackRes.success) {
-          setSuccess('Account created successfully! You can now sign in.');
-          setTab('login');
-          setLoginEmail(regEmail.trim());
-        } else {
-          setError(fallbackRes.error || err.message || 'Registration failed.');
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ─── Forgot Password submit (Firebase Password Reset Email) ──
-  const handleForgot = async (e) => {
-    e.preventDefault();
-    clearMessages();
-    if (!forgotEmail) { setError('Please enter your registered email address.'); return; }
-    setLoading(true);
-
-    try {
-      // 1. Send native password reset email via Firebase Auth
-      await sendPasswordResetEmail(auth, forgotEmail.trim());
-      // 2. Always display generic message to avoid account enumeration
-      setSuccess('If an account exists for this email, a password reset link has been sent.');
-    } catch (err) {
-      // Always show generic secure message to avoid account enumeration
-      setSuccess('If an account exists for this email, a password reset link has been sent.');
+      setError(err.message || 'Registration failed.');
     } finally {
       setLoading(false);
     }
@@ -397,21 +349,22 @@ export default function Login({ onLoginSuccess }) {
           </form>
         )}
 
-        {/* ── FORGOT PASSWORD ── */}
+        {/* ── FORGOT PASSWORD (EMAIL ONLY) ── */}
         {tab === 'forgot' && (
           <form onSubmit={handleForgot} className="space-y-4">
-            <p className="text-slate-400 text-sm leading-relaxed">
+            <p className="text-slate-400 text-xs leading-relaxed">
               Enter your registered email address. A secure password reset link will be sent to your email inbox.
             </p>
             <InputField label="Email Address" type="email" value={forgotEmail}
               onChange={e => setForgotEmail(e.target.value)} placeholder="you@company.com"
               icon={Mail} required />
+
             <button type="submit" disabled={loading}
-              className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-2xl transition shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 text-sm disabled:opacity-50">
+              className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-2xl transition shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 text-sm disabled:opacity-50 mt-1">
               {loading ? <span className="border-2 border-t-transparent border-white w-4 h-4 rounded-full animate-spin" /> : 'Send Reset Link to Email'}
             </button>
 
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-center text-xs text-slate-500 pt-2 border-t border-slate-800/60">
               Remember your password?{' '}
               <button type="button" onClick={() => { setTab('login'); clearMessages(); }}
                 className="text-indigo-400 hover:text-indigo-300 font-semibold">Sign In</button>

@@ -247,13 +247,20 @@ export default function Dashboard({ user, onLogout }) {
                 </form>
                 <div className="mt-4 flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">{t('try_label')}</span>
-                  {[
+                  {(user?.role === 'manager' || user?.role === 'admin' ? [
                     'Show top 5 selling products',
                     'Which product has highest sales?',
                     'Show sales by region',
                     'Show monthly sales',
-                    ...(user.role === 'manager' ? ['Which region generated most revenue?', 'Which products need restocking?'] : ['Show items with low stock'])
-                  ].map(q => (
+                    'Which region generated most revenue?',
+                    'Which products need restocking?'
+                  ] : [
+                    'Show items with low stock',
+                    'Show all products in stock',
+                    'Which products cost over $100?',
+                    'Show electronics category products',
+                    'Which products need restocking?'
+                  ]).map(q => (
                     <button key={q} onClick={() => setNaturalQuery(q)}
                       className="text-xs bg-slate-850 hover:bg-slate-800 hover:text-indigo-400 px-3 py-1.5 rounded-xl border border-slate-800 transition font-medium text-slate-400">
                       "{q}"
@@ -278,11 +285,16 @@ export default function Dashboard({ user, onLogout }) {
                 <div className="bg-rose-950/20 border border-rose-900/50 rounded-3xl p-6 space-y-4 shadow-xl">
                   <div className="flex items-start gap-3">
                     <AlertCircle className="text-rose-500 w-5 h-5 mt-0.5 flex-shrink-0" />
-                    <div>
+                    <div className="space-y-2">
                       <h4 className="text-sm font-bold text-rose-300">{t('exec_prevented')}</h4>
-                      <p className="text-rose-400/80 text-xs mt-1 leading-relaxed font-semibold">
+                      <p className="text-rose-400/80 text-xs leading-relaxed font-semibold">
                         {error.message}
                       </p>
+                      {user?.role === 'employee' && (error.message?.includes('Access Denied') || error.message?.includes('permission')) && (
+                        <div className="bg-amber-950/30 border border-amber-900/40 p-3 rounded-xl text-amber-300 text-xs">
+                          💡 <strong>RBAC Note:</strong> Your current account is logged in as an <strong>Employee</strong> (restricted to product catalog & inventory). To view sales and revenue transaction data, log in as <strong>Manager</strong> (<code>manager@inquireai.com</code>) or <strong>Admin</strong> (<code>admin@inquireai.com</code>).
+                        </div>
+                      )}
                     </div>
                   </div>
                   {error.sql && (

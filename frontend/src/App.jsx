@@ -8,9 +8,10 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Check if this is a password reset URL: /reset-password?token=xxx
-  const isResetPage = window.location.pathname === '/reset-password' ||
-    window.location.search.includes('token=');
+  // Check if this is a password reset URL: /reset-password?token=xxx or hash/query
+  const isResetPage = window.location.pathname.startsWith('/reset-password') ||
+    window.location.search.includes('token=') ||
+    window.location.hash.includes('token=');
 
   useEffect(() => {
     if (isResetPage) { setLoading(false); return; }
@@ -23,6 +24,12 @@ export default function App() {
       }
     }
     setLoading(false);
+
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
   const handleLoginSuccess = (profile) => setUser(profile);

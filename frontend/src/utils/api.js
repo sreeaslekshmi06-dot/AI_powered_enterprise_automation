@@ -35,10 +35,15 @@ export async function apiRequest(endpoint, method = "GET", body = null) {
     }
 
     if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+      }
       return {
         success: false,
         status: response.status,
-        error: data?.error || `Request failed with status ${response.status}`,
+        error: data?.error || (response.status === 401 ? "Session expired. Please sign in again." : `Request failed with status ${response.status}`),
         sql: data?.sql || null,
       };
     }

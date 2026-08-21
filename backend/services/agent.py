@@ -131,7 +131,8 @@ class NL2SQLAgent:
         explanation = ""
         chart_type = "none"
 
-        if self.api_key:
+        is_valid_gemini_key = bool(self.api_key and self.api_key.startswith("AIzaSy") and len(self.api_key) > 20)
+        if is_valid_gemini_key:
             try:
                 from google import genai
                 from google.genai import types
